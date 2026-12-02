@@ -23,19 +23,84 @@ typedef struct
 	int failures;
 } Event;
 
+int read_line(char *str, int size);
+int parse_event(char *line, Event *ev);
+
 int main()
 {
 	setlocale(LC_ALL, "");
 
+	char line[LINE_LEN];
 	Event ev;
-	ev.h = 8;
-	ev.m = 15;
-	ev.node = 1;
-	ev.backups = 12;
-	ev.failures = 0;
 
-	printf("Система резервирования (вариант 40)\n");
-	printf("Запись: %02d:%02d %02d %d %d\n", ev.h, ev.m, ev.node, ev.backups, ev.failures);
+	printf("Введите сообщение (час:минута узел копии сбои): ");
+	if (read_line(line, LINE_LEN) && parse_event(line, &ev))
+	{
+		printf("Время: %02d:%02d, узел: %d, копии: %d, сбои: %d\n",
+			ev.h, ev.m, ev.node, ev.backups, ev.failures);
+	}
+	else
+	{
+		printf("Ошибка в формате сообщения\n");
+	}
 
 	return 0;
+}
+
+int read_line(char *str, int size)
+{
+	if (str == NULL || size <= 1)
+	{
+		return 0;
+	}
+
+	if (fgets(str, size, stdin) == NULL)
+	{
+		str[0] = '\0';
+		return 0;
+	}
+
+	int len = (int)strlen(str);
+	while (len > 0 && (str[len - 1] == '\n' || str[len - 1] == '\r'))
+	{
+		str[len - 1] = '\0';
+		len--;
+	}
+
+	return 1;
+}
+
+int parse_event(char *line, Event *ev)
+{
+	if (line == NULL || ev == NULL)
+	{
+		return 0;
+	}
+
+	int h, m, node, backups, failures;
+	char extra;
+
+	int n = sscanf(line, "%d:%d %d %d %d %c", &h, &m, &node, &backups, &failures, &extra);
+	if (n != FIELDS_COUNT)
+	{
+		return 0;
+	}
+
+	if (h < 0 || h >= HOURS_IN_DAY || m < 0 || m >= MIN_IN_HOUR)
+	{
+		return 0;
+	}
+
+	if (node <= 0 || backups < 0 || failures < 0)
+	{
+		return 0;
+	}
+
+	ev->h = h;
+	ev->m = m;
+	ev->node = node;
+	ev->backups = backups;
+	ev->failures = failures;
+
+	return 1;
 }
