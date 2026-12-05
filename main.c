@@ -25,24 +25,37 @@ typedef struct
 
 int read_line(char *str, int size);
 int parse_event(char *line, Event *ev);
+int add_to_buffer(Event *buffer, int *count, int max_size, Event item);
+int print_events(Event *arr, int count);
 
 int main()
 {
 	setlocale(LC_ALL, "");
 
+	Event buffer[MAX_EVENTS];
 	char line[LINE_LEN];
-	Event ev;
+	int buf_count = 0;
 
-	printf("Введите сообщение (час:минута узел копии сбои): ");
-	if (read_line(line, LINE_LEN) && parse_event(line, &ev))
+	printf("Вводите сообщения (пустая строка - завершить):\n");
+	while (read_line(line, LINE_LEN) && line[0] != '\0')
 	{
-		printf("Время: %02d:%02d, узел: %d, копии: %d, сбои: %d\n",
-			ev.h, ev.m, ev.node, ev.backups, ev.failures);
+		Event ev;
+		if (parse_event(line, &ev))
+		{
+			if (!add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev))
+			{
+				printf("Буфер переполнен\n");
+				break;
+			}
+		}
+		else
+		{
+			printf("Ошибка в формате сообщения\n");
+		}
 	}
-	else
-	{
-		printf("Ошибка в формате сообщения\n");
-	}
+
+	printf("\nСодержимое буфера (%d):\n", buf_count);
+	print_events(buffer, buf_count);
 
 	return 0;
 }
@@ -103,4 +116,40 @@ int parse_event(char *line, Event *ev)
 	ev->failures = failures;
 
 	return 1;
+}
+
+int add_to_buffer(Event *buffer, int *count, int max_size, Event item)
+{
+	if (buffer == NULL || count == NULL)
+	{
+		return 0;
+	}
+
+	if (*count < 0 || *count >= max_size)
+	{
+		return 0;
+	}
+
+	buffer[*count] = item;
+	(*count)++;
+
+	return 1;
+}
+
+int print_events(Event *arr, int count)
+{
+	if (arr == NULL || count <= 0)
+	{
+		printf("Список пуст\n");
+		return 0;
+	}
+
+	printf("N\tВремя\tУзел\tКопии\tСбои\n");
+	for (int i = 0; i < count; i++)
+	{
+		printf("%d\t%02d:%02d\t%02d\t%d\t%d\n",
+			i + 1, arr[i].h, arr[i].m, arr[i].node, arr[i].backups, arr[i].failures);
+	}
+
+	return count;
 }
