@@ -26,6 +26,8 @@ typedef struct
 int read_line(char *str, int size);
 int parse_event(char *line, Event *ev);
 int add_to_buffer(Event *buffer, int *count, int max_size, Event item);
+int get_time_diff(Event start_ev, Event cur_ev);
+int should_archive(Event *buffer, int count, int max_size, int limit_min);
 int print_events(Event *arr, int count);
 
 int main()
@@ -36,26 +38,20 @@ int main()
 	char line[LINE_LEN];
 	int buf_count = 0;
 
-	printf("Вводите сообщения (пустая строка - завершить):\n");
+	printf("Вводите сообщения (пустая строка - выход):\n");
 	while (read_line(line, LINE_LEN) && line[0] != '\0')
 	{
 		Event ev;
-		if (parse_event(line, &ev))
+		if (parse_event(line, &ev) && add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev))
 		{
-			if (!add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev))
+			if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
 			{
-				printf("Буфер переполнен\n");
-				break;
+				printf("Наступил регламент 2 часа (%d записей):\n", buf_count);
+				print_events(buffer, buf_count);
+				buf_count = 0;
 			}
 		}
-		else
-		{
-			printf("Ошибка в формате сообщения\n");
-		}
 	}
-
-	printf("\nСодержимое буфера (%d):\n", buf_count);
-	print_events(buffer, buf_count);
 
 	return 0;
 }
@@ -134,6 +130,46 @@ int add_to_buffer(Event *buffer, int *count, int max_size, Event item)
 	(*count)++;
 
 	return 1;
+}
+
+int get_time_diff(Event start_ev, Event cur_ev)
+{
+	int t1 = start_ev.h * MIN_IN_HOUR + start_ev.m;
+	int t2 = cur_ev.h * MIN_IN_HOUR + cur_ev.m;
+	int diff = t2 - t1;
+
+	if (diff < 0)
+	{
+		diff += MIN_IN_DAY;
+	}
+
+	return diff;
+}
+
+int should_archive(Event *buffer, int count, int max_size, int limit_min)
+{
+	if (buffer == NULL || count <= 0)
+	{
+		return 0;
+	}
+
+	if (count >= max_size)
+	{
+		return 1;
+	}
+
+	if (count < 2)
+	{
+		return 0;
+	}
+
+	int elapsed = get_time_diff(buffer[0], buffer[count - 1]);
+	if (elapsed >= limit_min)
+	{
+		return 1;
+	}
+
+	return 0;
 }
 
 int print_events(Event *arr, int count)
