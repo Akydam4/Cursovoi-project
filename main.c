@@ -28,6 +28,8 @@ int parse_event(char *line, Event *ev);
 int add_to_buffer(Event *buffer, int *count, int max_size, Event item);
 int get_time_diff(Event start_ev, Event cur_ev);
 int should_archive(Event *buffer, int count, int max_size, int limit_min);
+int is_duplicate(Event a, Event b);
+int filter_duplicates(Event *src, int src_count, Event *dst, int *removed);
 int print_events(Event *arr, int count);
 
 int main()
@@ -35,23 +37,29 @@ int main()
 	setlocale(LC_ALL, "");
 
 	Event buffer[MAX_EVENTS];
+	Event clean_buf[MAX_EVENTS];
 	char line[LINE_LEN];
 	int buf_count = 0;
+	int removed = 0;
 
-	printf("Вводите сообщения (пустая строка - выход):\n");
+	printf("Вводите сообщения (пустая строка - выполнить фильтрацию):\n");
 	while (read_line(line, LINE_LEN) && line[0] != '\0')
 	{
 		Event ev;
-		if (parse_event(line, &ev) && add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev))
+		if (parse_event(line, &ev))
 		{
-			if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
-			{
-				printf("Наступил регламент 2 часа (%d записей):\n", buf_count);
-				print_events(buffer, buf_count);
-				buf_count = 0;
-			}
+			add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev);
 		}
 	}
+
+	if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
+	{
+		printf("Интервал 2 часа достигнут\n");
+	}
+
+	int clean_cnt = filter_duplicates(buffer, buf_count, clean_buf, &removed);
+	printf("Удалено дубликатов: %d\n", removed);
+	print_events(clean_buf, clean_cnt);
 
 	return 0;
 }
@@ -170,6 +178,58 @@ int should_archive(Event *buffer, int count, int max_size, int limit_min)
 	}
 
 	return 0;
+}
+
+int is_duplicate(Event a, Event b)
+{
+	if (a.node == b.node && a.backups == b.backups)
+	{
+		return 1;
+	}
+
+	return 0;
+}
+
+int filter_duplicates(Event *src, int src_count, Event *dst, int *removed)
+{
+	if (removed != NULL)
+	{
+		*removed = 0;
+	}
+
+	if (src == NULL || dst == NULL || removed == NULL || src_count <= 0)
+	{
+		return 0;
+	}
+
+	int dst_count = 0;
+	int rem_cnt = 0;
+
+	for (int i = 0; i < src_count; i++)
+	{
+		int dup = 0;
+		for (int j = 0; j < dst_count; j++)
+		{
+			if (is_duplicate(dst[j], src[i]))
+			{
+				dup = 1;
+				break;
+			}
+		}
+
+		if (dup)
+		{
+			rem_cnt++;
+		}
+		else
+		{
+			dst[dst_count] = src[i];
+			dst_count++;
+		}
+	}
+
+	*removed = rem_cnt;
+	return dst_count;
 }
 
 int print_events(Event *arr, int count)
