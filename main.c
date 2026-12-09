@@ -30,6 +30,7 @@ int get_time_diff(Event start_ev, Event cur_ev);
 int should_archive(Event *buffer, int count, int max_size, int limit_min);
 int is_duplicate(Event a, Event b);
 int filter_duplicates(Event *src, int src_count, Event *dst, int *removed);
+int sort_events(Event *arr, int count);
 int print_events(Event *arr, int count);
 
 int main()
@@ -42,7 +43,7 @@ int main()
 	int buf_count = 0;
 	int removed = 0;
 
-	printf("Вводите сообщения (пустая строка - выполнить фильтрацию):\n");
+	printf("Вводите сообщения (пустая строка - обработка):\n");
 	while (read_line(line, LINE_LEN) && line[0] != '\0')
 	{
 		Event ev;
@@ -54,11 +55,12 @@ int main()
 
 	if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
 	{
-		printf("Интервал 2 часа достигнут\n");
+		printf("Выполнен регламент 2 часа\n");
 	}
 
 	int clean_cnt = filter_duplicates(buffer, buf_count, clean_buf, &removed);
-	printf("Удалено дубликатов: %d\n", removed);
+	sort_events(clean_buf, clean_cnt);
+	printf("Удалено дубликатов: %d. После сортировки:\n", removed);
 	print_events(clean_buf, clean_cnt);
 
 	return 0;
@@ -230,6 +232,34 @@ int filter_duplicates(Event *src, int src_count, Event *dst, int *removed)
 
 	*removed = rem_cnt;
 	return dst_count;
+}
+
+int sort_events(Event *arr, int count)
+{
+	if (arr == NULL || count <= 1)
+	{
+		return 0;
+	}
+
+	int swaps = 0;
+	for (int i = 0; i < count - 1; i++)
+	{
+		for (int j = 0; j < count - 1 - i; j++)
+		{
+			int t1 = arr[j].h * MIN_IN_HOUR + arr[j].m;
+			int t2 = arr[j + 1].h * MIN_IN_HOUR + arr[j + 1].m;
+
+			if (t1 > t2)
+			{
+				Event tmp = arr[j];
+				arr[j] = arr[j + 1];
+				arr[j + 1] = tmp;
+				swaps++;
+			}
+		}
+	}
+
+	return swaps;
 }
 
 int print_events(Event *arr, int count)
