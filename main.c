@@ -32,6 +32,9 @@ int is_duplicate(Event a, Event b);
 int filter_duplicates(Event *src, int src_count, Event *dst, int *removed);
 int sort_events(Event *arr, int count);
 int find_closest(Event *arr, int count, int target);
+int write_archive(char *filename, Event *arr, int count, int append);
+int archive_buffer(Event *buffer, int *count, char *filename, int append, int *removed);
+int read_archive(char *filename, Event *arr, int max_size);
 int print_events(Event *arr, int count);
 
 int main()
@@ -39,40 +42,37 @@ int main()
 	setlocale(LC_ALL, "");
 
 	Event buffer[MAX_EVENTS];
-	Event clean_buf[MAX_EVENTS];
+	Event arch_list[MAX_ARCHIVE];
 	char line[LINE_LEN];
+	char arch_file[NAME_LEN] = "archive.txt";
 	int buf_count = 0;
 	int removed = 0;
 
-	printf("Вводите сообщения (пустая строка - переход к поиску):\n");
+	printf("Вводите сообщения для сохранения в %s (пустая строка - стоп):\n", arch_file);
 	while (read_line(line, LINE_LEN) && line[0] != '\0')
 	{
 		Event ev;
-		if (parse_event(line, &ev))
+		if (parse_event(line, &ev) && add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev))
 		{
-			add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev);
+			if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
+			{
+				archive_buffer(buffer, &buf_count, arch_file, 1, &removed);
+			}
 		}
 	}
 
-	if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
+	if (buf_count > 0)
 	{
-		printf("Выполнен регламент архивации\n");
+		archive_buffer(buffer, &buf_count, arch_file, 1, &removed);
 	}
 
-	int clean_cnt = filter_duplicates(buffer, buf_count, clean_buf, &removed);
-	sort_events(clean_buf, clean_cnt);
-	print_events(clean_buf, clean_cnt);
-
-	int target = 0;
-	printf("Введите число копий для поиска: ");
-	if (read_line(line, LINE_LEN) && sscanf(line, "%d", &target) == 1)
+	int cnt = read_archive(arch_file, arch_list, MAX_ARCHIVE);
+	printf("Записи в архиве (%d):\n", cnt);
+	print_events(arch_list, cnt);
+	if (cnt > 0)
 	{
-		int idx = find_closest(clean_buf, clean_cnt, target);
-		if (idx >= 0)
-		{
-			printf("Ближайшая запись:\n");
-			print_events(&clean_buf[idx], 1);
-		}
+		int idx = find_closest(arch_list, cnt, 20);
+		printf("Индекс ближайшей к 20 записи: %d\n", idx + 1);
 	}
 
 	return 0;
@@ -295,6 +295,95 @@ int find_closest(Event *arr, int count, int target)
 	}
 
 	return best_idx;
+}
+
+int write_archive(char *filename, Event *arr, int count, int append)
+{
+	if (filename == NULL || count < 0 || (arr == NULL && count > 0))
+	{
+		return -1;
+	}
+
+	FILE *fp;
+	if (append)
+	{
+		fp = fopen(filename, "a");
+	}
+	else
+	{
+		fp = fopen(filename, "w");
+	}
+
+	if (fp == NULL)
+	{
+		return -1;
+	}
+
+	for (int i = 0; i < count; i++)
+	{
+		fprintf(fp, "%02d:%02d %02d %d %d\n",
+			arr[i].h, arr[i].m, arr[i].node, arr[i].backups, arr[i].failures);
+	}
+
+	fclose(fp);
+	return count;
+}
+
+int archive_buffer(Event *buffer, int *count, char *filename, int append, int *removed)
+{
+	if (buffer == NULL || count == NULL || filename == NULL || removed == NULL)
+	{
+		return -1;
+	}
+
+	if (*count <= 0)
+	{
+		*removed = 0;
+		return 0;
+	}
+
+	Event clean_buf[MAX_EVENTS];
+	int clean_cnt = filter_duplicates(buffer, *count, clean_buf, removed);
+	sort_events(clean_buf, clean_cnt);
+
+	int written = write_archive(filename, clean_buf, clean_cnt, append);
+	if (written < 0)
+	{
+		return -1;
+	}
+
+	*count = 0;
+	return written;
+}
+
+int read_archive(char *filename, Event *arr, int max_size)
+{
+	if (filename == NULL || arr == NULL || max_size <= 0)
+	{
+		return -1;
+	}
+
+	FILE *fp = fopen(filename, "r");
+	if (fp == NULL)
+	{
+		return -1;
+	}
+
+	char line[LINE_LEN];
+	int count = 0;
+
+	while (count < max_size && fgets(line, sizeof(line), fp) != NULL)
+	{
+		Event ev;
+		if (parse_event(line, &ev))
+		{
+			arr[count] = ev;
+			count++;
+		}
+	}
+
+	fclose(fp);
+	return count;
 }
 
 int print_events(Event *arr, int count)
