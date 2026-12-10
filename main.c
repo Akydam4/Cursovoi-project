@@ -34,6 +34,8 @@ int sort_events(Event *arr, int count);
 int find_closest(Event *arr, int count, int target);
 int write_archive(char *filename, Event *arr, int count, int append);
 int archive_buffer(Event *buffer, int *count, char *filename, int append, int *removed);
+int load_from_file(char *in_name, char *arch_name, Event *buffer, int *count,
+	int *received, int *before_flt, int *removed, int *archived);
 int read_archive(char *filename, Event *arr, int max_size);
 int print_events(Event *arr, int count);
 
@@ -44,35 +46,33 @@ int main()
 	Event buffer[MAX_EVENTS];
 	Event arch_list[MAX_ARCHIVE];
 	char line[LINE_LEN];
+	char in_file[NAME_LEN] = "input.txt";
 	char arch_file[NAME_LEN] = "archive.txt";
 	int buf_count = 0;
-	int removed = 0;
+	int total_received = 0;
+	int total_before = 0;
+	int total_removed = 0;
+	int total_archived = 0;
 
-	printf("Вводите сообщения для сохранения в %s (пустая строка - стоп):\n", arch_file);
-	while (read_line(line, LINE_LEN) && line[0] != '\0')
+	write_archive(arch_file, buffer, 0, 0);
+	int read_cnt = load_from_file(in_file, arch_file, buffer, &buf_count,
+		&total_received, &total_before, &total_removed, &total_archived);
+
+	printf("Прочитано из %s: %d\n", in_file, read_cnt);
+	printf("Удалено дубликатов: %d, записано в архив: %d, в буфере: %d\n",
+		total_removed, total_archived, buf_count);
+
+	int arch_cnt = read_archive(arch_file, arch_list, MAX_ARCHIVE);
+	print_events(arch_list, arch_cnt);
+
+	printf("Введите число копий для поиска: ");
+	if (read_line(line, LINE_LEN) && line[0] != '\0')
 	{
-		Event ev;
-		if (parse_event(line, &ev) && add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev))
+		int idx = find_closest(arch_list, arch_cnt, atoi(line));
+		if (idx >= 0)
 		{
-			if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
-			{
-				archive_buffer(buffer, &buf_count, arch_file, 1, &removed);
-			}
+			print_events(&arch_list[idx], 1);
 		}
-	}
-
-	if (buf_count > 0)
-	{
-		archive_buffer(buffer, &buf_count, arch_file, 1, &removed);
-	}
-
-	int cnt = read_archive(arch_file, arch_list, MAX_ARCHIVE);
-	printf("Записи в архиве (%d):\n", cnt);
-	print_events(arch_list, cnt);
-	if (cnt > 0)
-	{
-		int idx = find_closest(arch_list, cnt, 20);
-		printf("Индекс ближайшей к 20 записи: %d\n", idx + 1);
 	}
 
 	return 0;
@@ -354,6 +354,58 @@ int archive_buffer(Event *buffer, int *count, char *filename, int append, int *r
 
 	*count = 0;
 	return written;
+}
+
+int load_from_file(char *in_name, char *arch_name, Event *buffer, int *count,
+	int *received, int *before_flt, int *removed, int *archived)
+{
+	if (in_name == NULL || arch_name == NULL || buffer == NULL || count == NULL ||
+		received == NULL || before_flt == NULL || removed == NULL || archived == NULL)
+	{
+		return -1;
+	}
+
+	FILE *fp = fopen(in_name, "r");
+	if (fp == NULL)
+	{
+		return -1;
+	}
+
+	char line[LINE_LEN];
+	int read_ok = 0;
+
+	while (fgets(line, sizeof(line), fp) != NULL)
+	{
+		Event ev;
+		if (!parse_event(line, &ev))
+		{
+			continue;
+		}
+
+		if (!add_to_buffer(buffer, count, MAX_EVENTS, ev))
+		{
+			break;
+		}
+
+		read_ok++;
+		(*received)++;
+
+		if (should_archive(buffer, *count, MAX_EVENTS, ARCHIVE_TIME))
+		{
+			int rem_batch = 0;
+			int bef_batch = *count;
+			int wr_batch = archive_buffer(buffer, count, arch_name, 1, &rem_batch);
+			if (wr_batch >= 0)
+			{
+				*before_flt += bef_batch;
+				*removed += rem_batch;
+				*archived += wr_batch;
+			}
+		}
+	}
+
+	fclose(fp);
+	return read_ok;
 }
 
 int read_archive(char *filename, Event *arr, int max_size)
