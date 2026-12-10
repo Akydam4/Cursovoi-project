@@ -31,6 +31,7 @@ int should_archive(Event *buffer, int count, int max_size, int limit_min);
 int is_duplicate(Event a, Event b);
 int filter_duplicates(Event *src, int src_count, Event *dst, int *removed);
 int sort_events(Event *arr, int count);
+int find_closest(Event *arr, int count, int target);
 int print_events(Event *arr, int count);
 
 int main()
@@ -43,7 +44,7 @@ int main()
 	int buf_count = 0;
 	int removed = 0;
 
-	printf("Вводите сообщения (пустая строка - обработка):\n");
+	printf("Вводите сообщения (пустая строка - переход к поиску):\n");
 	while (read_line(line, LINE_LEN) && line[0] != '\0')
 	{
 		Event ev;
@@ -55,13 +56,24 @@ int main()
 
 	if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
 	{
-		printf("Выполнен регламент 2 часа\n");
+		printf("Выполнен регламент архивации\n");
 	}
 
 	int clean_cnt = filter_duplicates(buffer, buf_count, clean_buf, &removed);
 	sort_events(clean_buf, clean_cnt);
-	printf("Удалено дубликатов: %d. После сортировки:\n", removed);
 	print_events(clean_buf, clean_cnt);
+
+	int target = 0;
+	printf("Введите число копий для поиска: ");
+	if (read_line(line, LINE_LEN) && sscanf(line, "%d", &target) == 1)
+	{
+		int idx = find_closest(clean_buf, clean_cnt, target);
+		if (idx >= 0)
+		{
+			printf("Ближайшая запись:\n");
+			print_events(&clean_buf[idx], 1);
+		}
+	}
 
 	return 0;
 }
@@ -260,6 +272,29 @@ int sort_events(Event *arr, int count)
 	}
 
 	return swaps;
+}
+
+int find_closest(Event *arr, int count, int target)
+{
+	if (arr == NULL || count <= 0)
+	{
+		return -1;
+	}
+
+	int best_idx = 0;
+	int min_diff = abs(arr[0].backups - target);
+
+	for (int i = 1; i < count; i++)
+	{
+		int cur_diff = abs(arr[i].backups - target);
+		if (cur_diff < min_diff)
+		{
+			min_diff = cur_diff;
+			best_idx = i;
+		}
+	}
+
+	return best_idx;
 }
 
 int print_events(Event *arr, int count)
