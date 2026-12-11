@@ -48,30 +48,106 @@ int main()
 	char line[LINE_LEN];
 	char in_file[NAME_LEN] = "input.txt";
 	char arch_file[NAME_LEN] = "archive.txt";
+
 	int buf_count = 0;
 	int total_received = 0;
 	int total_before = 0;
 	int total_removed = 0;
 	int total_archived = 0;
+	int choice = -1;
 
-	write_archive(arch_file, buffer, 0, 0);
-	int read_cnt = load_from_file(in_file, arch_file, buffer, &buf_count,
-		&total_received, &total_before, &total_removed, &total_archived);
+	printf("Система резервирования (вариант 40)\n");
 
-	printf("Прочитано из %s: %d\n", in_file, read_cnt);
-	printf("Удалено дубликатов: %d, записано в архив: %d, в буфере: %d\n",
-		total_removed, total_archived, buf_count);
-
-	int arch_cnt = read_archive(arch_file, arch_list, MAX_ARCHIVE);
-	print_events(arch_list, arch_cnt);
-
-	printf("Введите число копий для поиска: ");
-	if (read_line(line, LINE_LEN) && line[0] != '\0')
+	while (choice != 0)
 	{
-		int idx = find_closest(arch_list, arch_cnt, atoi(line));
-		if (idx >= 0)
+		printf("\nМеню:\n");
+		printf("1 - Загрузить сообщения из файла\n");
+		printf("2 - Ввести сообщение вручную\n");
+		printf("3 - Показать оперативный буфер\n");
+		printf("4 - Архивировать текущий буфер\n");
+		printf("5 - Найти ближайшую запись в архиве\n");
+		printf("0 - Выход\n");
+		printf("Выберите операцию: ");
+
+		if (!read_line(line, LINE_LEN))
 		{
-			print_events(&arch_list[idx], 1);
+			break;
+		}
+
+		if (sscanf(line, "%d", &choice) != 1)
+		{
+			printf("Некорректный ввод\n");
+			choice = -1;
+			continue;
+		}
+
+		if (choice == 1)
+		{
+			int read_cnt = load_from_file(in_file, arch_file, buffer, &buf_count,
+				&total_received, &total_before, &total_removed, &total_archived);
+			if (read_cnt < 0)
+			{
+				printf("Ошибка открытия файла\n");
+			}
+			else
+			{
+				printf("Прочитано: %d, в архиве: %d, в буфере: %d\n",
+					read_cnt, total_archived, buf_count);
+			}
+		}
+		else if (choice == 2)
+		{
+			Event ev;
+			printf("Введите сообщение: ");
+			if (read_line(line, LINE_LEN) && parse_event(line, &ev))
+			{
+				if (add_to_buffer(buffer, &buf_count, MAX_EVENTS, ev))
+				{
+					total_received++;
+					if (should_archive(buffer, buf_count, MAX_EVENTS, ARCHIVE_TIME))
+					{
+						int rem = 0;
+						int bef = buf_count;
+						int wr = archive_buffer(buffer, &buf_count, arch_file, 1, &rem);
+						if (wr >= 0)
+						{
+							total_before += bef;
+							total_removed += rem;
+							total_archived += wr;
+						}
+					}
+				}
+			}
+		}
+		else if (choice == 3)
+		{
+			print_events(buffer, buf_count);
+		}
+		else if (choice == 4)
+		{
+			int rem = 0;
+			int bef = buf_count;
+			int wr = archive_buffer(buffer, &buf_count, arch_file, 1, &rem);
+			if (wr > 0)
+			{
+				total_before += bef;
+				total_removed += rem;
+				total_archived += wr;
+			}
+		}
+		else if (choice == 5)
+		{
+			int cnt = read_archive(arch_file, arch_list, MAX_ARCHIVE);
+			int target = 0;
+			printf("Введите число копий: ");
+			if (cnt > 0 && read_line(line, LINE_LEN) && sscanf(line, "%d", &target) == 1)
+			{
+				int idx = find_closest(arch_list, cnt, target);
+				if (idx >= 0)
+				{
+					print_events(&arch_list[idx], 1);
+				}
+			}
 		}
 	}
 
