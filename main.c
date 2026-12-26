@@ -99,7 +99,7 @@ int main()
 
 			if (read_cnt < 0)
 			{
-				printf("Не удалось открыть файл %s\n", in_file);
+				printf("Ошибка работы с файлом %s или архивом %s\n", in_file, arch_file);
 			}
 			else
 			{
@@ -503,11 +503,19 @@ int write_archive(char *filename, Event *arr, int count, int append)
 
 	for (int i = 0; i < count; i++)
 	{
-		fprintf(fp, "%02d:%02d %02d %d %d\n",
-			arr[i].h, arr[i].m, arr[i].node, arr[i].backups, arr[i].failures);
+		if (fprintf(fp, "%02d:%02d %02d %d %d\n",
+			arr[i].h, arr[i].m, arr[i].node, arr[i].backups, arr[i].failures) < 0)
+		{
+			fclose(fp);
+			return -1;
+		}
 	}
 
-	fclose(fp);
+	if (fclose(fp) != 0)
+	{
+		return -1;
+	}
+
 	return count;
 }
 
@@ -577,12 +585,14 @@ int load_from_file(char *in_name, char *arch_name, Event *buffer, int *count,
 			int rem_batch = 0;
 			int bef_batch = *count;
 			int wr_batch = archive_buffer(buffer, count, arch_name, 1, &rem_batch);
-			if (wr_batch >= 0)
+			if (wr_batch < 0)
 			{
-				*before_flt += bef_batch;
-				*removed += rem_batch;
-				*archived += wr_batch;
+				fclose(fp);
+				return -1;
 			}
+			*before_flt += bef_batch;
+			*removed += rem_batch;
+			*archived += wr_batch;
 		}
 	}
 
